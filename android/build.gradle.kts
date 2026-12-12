@@ -1,5 +1,5 @@
 group = "io.github.areeb111.bunny_stream_player"
-version = "1.0-SNAPSHOT"
+version = "0.1.0"
 
 buildscript {
     val kotlinVersion = "2.4.0"
@@ -45,12 +45,15 @@ android {
     }
 
     defaultConfig {
-        minSdk = 24
+        // Bunny Stream Android SDK requirement.
+        minSdk = 26
+        consumerProguardFiles("consumer-rules.pro")
     }
 
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            isReturnDefaultValues = true
             all {
                 it.useJUnitPlatform()
 
@@ -71,7 +74,18 @@ kotlin {
     }
 }
 
+// Pinned Bunny Stream Android SDK (Maven Central: net.bunny:player / net.bunny:api).
+val bunnySdkVersion = "4.2.2"
+
 dependencies {
+    implementation("net.bunny:player:$bunnySdkVersion")
+    // `api` is only a runtime dependency of `player`; the plugin calls
+    // BunnyStreamApi / BunnyStreamConfig directly, so it needs it on the compile classpath.
+    implementation("net.bunny:api:$bunnySdkVersion")
+    // The player Activity is an AppCompatActivity with the plugin's own AppCompat theme, so
+    // the host app does not need an AppCompat theme. Same version the SDK pulls in.
+    implementation("androidx.appcompat:appcompat:1.8.0")
+    implementation("androidx.core:core-ktx:1.18.0")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
     testImplementation("org.mockito:mockito-core:5.0.0")
 }

@@ -1,3 +1,33 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-  package="io.github.areeb111.bunny_stream_player">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application>
+        <!--
+          Full-screen native player hosted on top of the Flutter Activity.
+          - Handles rotation itself (configChanges) so playback is never restarted.
+          - Uses the plugin's own AppCompat theme, so the host app's theme doesn't matter.
+          - supportsPictureInPicture: the SDK's PiP button calls enterPictureInPictureMode
+            on this Activity; closing the PiP window finishes it and completes `play`.
+        -->
+        <activity
+            android:name="io.github.areeb111.bunny_stream_player.BunnyPlayerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
+            android:exported="false"
+            android:hardwareAccelerated="true"
+            android:resizeableActivity="true"
+            android:screenOrientation="fullUser"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/BunnyStreamPlayer.Theme" />
+
+        <!--
+          The SDK's own fullscreen screen (opened by the player's fullscreen button) is an
+          AppCompatActivity declared without a theme, so it would inherit the host app theme
+          (Flutter's default is not AppCompat) and crash. Give it the plugin's theme.
+        -->
+        <activity
+            android:name="net.bunny.bunnystreamplayer.ui.fullscreen.FullScreenPlayerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:theme="@style/BunnyStreamPlayer.Theme" />
+    </application>
 </manifest>

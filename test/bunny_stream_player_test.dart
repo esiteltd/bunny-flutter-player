@@ -38,6 +38,17 @@ void main() {
     expect(result.completed, isFalse);
   });
 
+  test('token without expires is rejected before reaching native', () async {
+    // ignore: prefer_const_constructors
+    final config = BunnyPlayerConfig(libraryId: 1, videoId: 'v');
+    final bad = _TokenOnly(config);
+    await expectLater(
+      BunnyStreamPlayer.play(bad),
+      throwsA(isA<PlatformException>().having((e) => e.code, 'code', 'INVALID_ARGUMENTS')),
+    );
+    expect(calls, isEmpty);
+  });
+
   test('dismiss', () async {
     await BunnyStreamPlayer.dismiss();
     expect(calls.single.method, 'dismiss');
@@ -49,4 +60,18 @@ void main() {
     expect(e.position, const Duration(milliseconds: 5));
     expect(BunnyPlayerEventType.parse('nope'), BunnyPlayerEventType.unknown);
   });
+}
+
+/// Bypasses the debug-mode assert to simulate a release build.
+class _TokenOnly implements BunnyPlayerConfig {
+  _TokenOnly(this._base);
+  final BunnyPlayerConfig _base;
+  @override
+  String? get token => 't';
+  @override
+  int? get expires => null;
+  @override
+  dynamic noSuchMethod(Invocation i) => i.isGetter
+      ? {#libraryId: _base.libraryId, #videoId: _base.videoId}[i.memberName]
+      : super.noSuchMethod(i);
 }

@@ -1,7 +1,17 @@
 name: bunny_stream_player
-description: "A new Flutter plugin project."
-version: 0.0.1
-homepage:
+description: >-
+  Play Bunny.net Stream videos, including Widevine/FairPlay DRM, in the
+  official native Bunny SDK players shown full-screen on Android and iOS.
+version: 0.1.0
+homepage: https://github.com/areeb111/bunny_stream_player
+repository: https://github.com/areeb111/bunny_stream_player
+issue_tracker: https://github.com/areeb111/bunny_stream_player/issues
+topics:
+  - video
+  - video-player
+  - drm
+  - bunny
+  - streaming
 
 environment:
   sdk: ^3.13.0

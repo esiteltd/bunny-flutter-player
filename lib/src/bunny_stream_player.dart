@@ -29,6 +29,18 @@ class BunnyStreamPlayer {
   /// Throws a [PlatformException] with code `ALREADY_PLAYING`,
   /// `INVALID_ARGUMENTS` or `NO_UI` (no foreground Activity/ViewController).
   static Future<BunnyPlaybackResult> play(BunnyPlayerConfig config) async {
+    if (config.videoId.isEmpty || config.libraryId <= 0) {
+      throw PlatformException(
+        code: 'INVALID_ARGUMENTS',
+        message: 'libraryId must be > 0 and videoId must not be empty',
+      );
+    }
+    if ((config.token == null) != (config.expires == null)) {
+      throw PlatformException(
+        code: 'INVALID_ARGUMENTS',
+        message: 'token and expires must be provided together',
+      );
+    }
     final result = await methodChannel.invokeMapMethod<Object?, Object?>(
       'play',
       config.toMap(),

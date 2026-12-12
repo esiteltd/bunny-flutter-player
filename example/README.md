@@ -1,17 +1,21 @@
 # bunny_stream_player_example
 
-Demonstrates how to use the bunny_stream_player plugin.
+Demo app for [`bunny_stream_player`](../README.md).
 
-## Getting Started
+Enter a library id and video id, plus an optional embed view token, its
+`expires` timestamp and a referer, then tap **Play**. The video opens in the
+native full-screen Bunny player. When the player closes, the app shows the
+returned `BunnyPlaybackResult`. Turn on **Resume from last position** to pass
+that position back as `startPosition` the next time you tap Play. Native player
+events are listed in the event log.
 
-This project is a starting point for a Flutter application.
+The token must come from your backend. See "Security" in the plugin README.
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+flutter run          # on a real device for DRM content (FairPlay needs one)
+flutter test         # widget tests (mocked platform channels)
+flutter test integration_test   # on a device/emulator
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Android needs core library desugaring and iOS needs Swift Package Manager
+support. See the plugin README for both.

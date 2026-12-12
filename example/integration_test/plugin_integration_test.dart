@@ -1,24 +1,19 @@
-// This is a basic Flutter integration test.
-//
-// Since integration tests run in a full Flutter application, they can interact
-// with the host side of a plugin implementation, unlike Dart unit tests.
-//
-// For more information about Flutter integration tests, please see
-// https://flutter.dev/to/integration-testing
-
-import 'package:flutter_test/flutter_test.dart';
-import 'package:integration_test/integration_test.dart';
+// Integration smoke test: runs on a device/emulator against the real native
+// plugin. Playback itself needs real Bunny credentials, so this only checks
+// that the plugin is registered and responds on its method channel.
 
 import 'package:bunny_stream_player/bunny_stream_player.dart';
+import 'package:bunny_stream_player_example/main.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('getPlatformVersion test', (WidgetTester tester) async {
-    final BunnyStreamPlayer plugin = BunnyStreamPlayer();
-    final String? version = await plugin.getPlatformVersion();
-    // The version string depends on the host platform running the test, so
-    // just assert that some non-empty string is returned.
-    expect(version?.isNotEmpty, true);
+  testWidgets('app starts and dismiss() is a no-op when nothing is playing',
+      (tester) async {
+    await tester.pumpWidget(const MyApp());
+    expect(find.text('Play'), findsOneWidget);
+    await BunnyStreamPlayer.dismiss();
   });
 }

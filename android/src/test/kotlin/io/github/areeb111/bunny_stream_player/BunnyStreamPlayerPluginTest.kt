@@ -2,26 +2,52 @@ package io.github.areeb111.bunny_stream_player
 
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito
 import kotlin.test.Test
 
 /*
- * This demonstrates a simple unit test of the Kotlin portion of this plugin's implementation.
- *
- * Once you have built the plugin's example app, you can run these tests from the command
- * line by running `./gradlew testDebugUnitTest` in the `example/android/` directory, or
- * you can run them directly from IDEs that support JUnit such as Android Studio.
+ * Unit tests of the Kotlin portion of the plugin. Run with `./gradlew testDebugUnitTest`
+ * from `example/android/`.
  */
-
 internal class BunnyStreamPlayerPluginTest {
-    @Test
-    fun onMethodCall_getPlatformVersion_returnsExpectedValue() {
+
+    private fun call(method: String, args: Map<String, Any?>?): MethodChannel.Result {
         val plugin = BunnyStreamPlayerPlugin()
+        val result: MethodChannel.Result = Mockito.mock(MethodChannel.Result::class.java)
+        plugin.onMethodCall(MethodCall(method, args), result)
+        return result
+    }
 
-        val call = MethodCall("getPlatformVersion", null)
-        val mockResult: MethodChannel.Result = Mockito.mock(MethodChannel.Result::class.java)
-        plugin.onMethodCall(call, mockResult)
+    @Test
+    fun play_withoutVideoId_returnsInvalidArguments() {
+        val result = call("play", mapOf("libraryId" to 123))
+        Mockito.verify(result).error(eq("INVALID_ARGUMENTS"), anyString(), any())
+    }
 
-        Mockito.verify(mockResult).success("Android " + android.os.Build.VERSION.RELEASE)
+    @Test
+    fun play_withNonPositiveLibraryId_returnsInvalidArguments() {
+        val result = call("play", mapOf("libraryId" to 0L, "videoId" to "abc"))
+        Mockito.verify(result).error(eq("INVALID_ARGUMENTS"), anyString(), any())
+    }
+
+    @Test
+    fun play_withoutActivity_returnsNoUi() {
+        val result = call("play", mapOf("libraryId" to 123L, "videoId" to "abc"))
+        Mockito.verify(result).error(eq("NO_UI"), anyString(), any())
+    }
+
+    @Test
+    fun dismiss_whenNothingShowing_returnsNull() {
+        val result = call("dismiss", null)
+        Mockito.verify(result).success(null)
+    }
+
+    @Test
+    fun unknownMethod_isNotImplemented() {
+        val result = call("nope", null)
+        Mockito.verify(result).notImplemented()
     }
 }
