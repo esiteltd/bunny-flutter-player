@@ -13,6 +13,7 @@ class BunnyPlayerConfig {
     this.headers,
     this.startPosition,
     this.title,
+    this.thumbnailUrl,
   }) : assert(
           (token == null) == (expires == null),
           'token and expires must be given together',
@@ -46,8 +47,39 @@ class BunnyPlayerConfig {
   /// Position to start (or resume) from.
   final Duration? startPosition;
 
-  /// Optional title shown by the native screen where supported.
+  /// Optional title shown by the native screen where supported. The inline
+  /// player's "Up next" card also shows it.
   final String? title;
+
+  /// Optional thumbnail for the inline player's "Up next" card. Dart-only:
+  /// it is not sent to the native player.
+  final String? thumbnailUrl;
+
+  /// Returns a copy with the given fields replaced.
+  BunnyPlayerConfig copyWith({
+    int? libraryId,
+    String? videoId,
+    String? accessKey,
+    String? token,
+    int? expires,
+    String? referer,
+    Map<String, String>? headers,
+    Duration? startPosition,
+    String? title,
+    String? thumbnailUrl,
+  }) =>
+      BunnyPlayerConfig(
+        libraryId: libraryId ?? this.libraryId,
+        videoId: videoId ?? this.videoId,
+        accessKey: accessKey ?? this.accessKey,
+        token: token ?? this.token,
+        expires: expires ?? this.expires,
+        referer: referer ?? this.referer,
+        headers: headers ?? this.headers,
+        startPosition: startPosition ?? this.startPosition,
+        title: title ?? this.title,
+        thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
+      );
 
   Map<String, Object?> toMap() => <String, Object?>{
         'libraryId': libraryId,

@@ -71,3 +71,21 @@ SDK allows and document it.
   does and document it.
 - Views must survive Flutter layout changes (resize from 16:9 inline to the whole screen) without
   re-creating the player.
+
+## Clarifications (resolved during implementation)
+
+1. **Fullscreen state is driven by Dart.** On a fullscreen button tap or swipe, native only emits
+   `fullscreenRequested` / `fullscreenExitRequested`. It changes its button icon and gesture mode
+   **only** when `setFullscreen` arrives, and repeated calls with the same value do nothing. Dart
+   sends no `setFullscreen` if a request doesn't change its state.
+2. **`load` has no `autoPlay` flag.** Native applies the creation-time `autoPlay` to every later
+   `load` as well. `load` fully resets the player (completed flag, start seek, tracker) and emits
+   `ready` again.
+3. **`seekGesture.deltaMs`** is the running total of the current double-tap streak (+10000, +20000,
+   …), and the event includes `positionMs` after the seek.
+4. **Every playback event includes `videoId`.** Dart ignores playback events for a video other than
+   the one currently loaded.
+5. **`dispose`** may arrive before the view is destroyed, or not at all (a controller swap).
+   Release on whichever comes first, `dispose` or view destruction, and only once.
+6. Dart attaches an `EagerGestureRecognizer` by default, so every touch on the player area reaches
+   native.

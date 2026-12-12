@@ -2,7 +2,8 @@ import Flutter
 import UIKit
 
 /// Flutter entry point. Presents the Bunny Stream SDK's native SwiftUI player
-/// full-screen and completes the pending `play` result when it is dismissed.
+/// full-screen and completes the pending `play` result when it is dismissed, and
+/// registers the inline player platform view (`bunny_stream_player/player_view`).
 public class BunnyStreamPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   private var eventSink: FlutterEventSink?
   private var playerViewController: BunnyPlayerViewController?
@@ -20,6 +21,10 @@ public class BunnyStreamPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHand
       binaryMessenger: registrar.messenger()
     )
     events.setStreamHandler(instance)
+    registrar.register(
+      BunnyPlayerViewFactory(messenger: registrar.messenger()),
+      withId: BunnyPlayerViewFactory.viewType
+    )
   }
 
   // MARK: - MethodChannel
@@ -63,9 +68,13 @@ public class BunnyStreamPlayerPlugin: NSObject, FlutterPlugin, FlutterStreamHand
       return
     }
 
+    // Only one player should be audible: pause any inline view first.
+    MainActor.assumeIsolated { BunnyInlinePlayers.pauseAll() }
+
     let videoId = options.videoId
     let controller = BunnyPlayerViewController(
       options: options,
+      gestures: BunnyGestureOverlay.Options(arguments: arguments as? [String: Any] ?? [:]),
       onEvent: { [weak self] event in
         self?.emit(event, videoId: videoId)
       },

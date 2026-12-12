@@ -1,0 +1,65 @@
+diff -ruN a/BunnyStreamPlayer/Controls/VideoPlayerControls.swift b/BunnyStreamPlayer/Controls/VideoPlayerControls.swift
+--- a/BunnyStreamPlayer/Controls/VideoPlayerControls.swift	2026-12-12 23:04:14
++++ b/BunnyStreamPlayer/Controls/VideoPlayerControls.swift	2026-12-12 23:04:14
+@@ -11,6 +11,8 @@
+   @ObservedObject private var viewModel: VideoPlayerControlsViewModel
+   @ObservedObject private var pipManager: PictureInPictureManager
+   @State private var airPlayView = AirPlayView()
++  // bunny_stream_player patch: host-owned fullscreen (Patches/HostFullscreenToggle.swift).
++  @Environment(\.bunnyFullscreenToggle) private var hostFullscreenToggle
+   private let isFullScreenPresentation: Bool
+ 
+   init(viewModel: VideoPlayerControlsViewModel,
+@@ -176,8 +178,10 @@
+   }
+   
+   func fullScreenButton() -> some View {
+-    Button(action: viewModel.toggleFullScreenMode) {
+-      (viewModel.isFullScreen ? theme.images.fullscreenExpanded : theme.images.fullscreenCollapsed)
++    // bunny_stream_player patch: defer to the host's toggle when one is set.
++    let isFullScreen = hostFullscreenToggle?.isFullscreen ?? viewModel.isFullScreen
++    return Button(action: hostFullscreenToggle?.onToggle ?? viewModel.toggleFullScreenMode) {
++      (isFullScreen ? theme.images.fullscreenExpanded : theme.images.fullscreenCollapsed)
+         .aspectRatio(contentMode: .fit)
+         .frame(width: 30, height: 30)
+         .foregroundColor(.white)
+diff -ruN a/BunnyStreamPlayer/Patches/HostFullscreenToggle.swift b/BunnyStreamPlayer/Patches/HostFullscreenToggle.swift
+--- a/BunnyStreamPlayer/Patches/HostFullscreenToggle.swift	1970-01-01 03:00:00
++++ b/BunnyStreamPlayer/Patches/HostFullscreenToggle.swift	2026-12-12 23:04:14
+@@ -0,0 +1,36 @@
++// bunny_stream_player patch: NOT part of upstream bunny-stream-ios.
++// Applied by tool/vendor_bunny_ios.sh from tool/patches/bunny-stream-ios/. See ios/VENDORED.md.
++import SwiftUI
++
++/// Lets the host app own fullscreen.
++///
++/// When set with ``SwiftUI/View/bunnyFullscreenToggle(_:)``, the player's fullscreen button shows
++/// `isFullscreen` and calls `onToggle` instead of presenting the SDK's own `fullScreenCover`.
++/// The button keeps the SDK's icons and styling and fades with the rest of the controls.
++public struct BunnyFullscreenToggle {
++  public var isFullscreen: Bool
++  public var onToggle: () -> Void
++
++  public init(isFullscreen: Bool, onToggle: @escaping () -> Void) {
++    self.isFullscreen = isFullscreen
++    self.onToggle = onToggle
++  }
++}
++
++private struct BunnyFullscreenToggleKey: EnvironmentKey {
++  static let defaultValue: BunnyFullscreenToggle? = nil
++}
++
++extension EnvironmentValues {
++  var bunnyFullscreenToggle: BunnyFullscreenToggle? {
++    get { self[BunnyFullscreenToggleKey.self] }
++    set { self[BunnyFullscreenToggleKey.self] = newValue }
++  }
++}
++
++public extension View {
++  /// Routes the player's fullscreen button to the host. Pass `nil` for the SDK's default behavior.
++  func bunnyFullscreenToggle(_ toggle: BunnyFullscreenToggle?) -> some View {
++    environment(\.bunnyFullscreenToggle, toggle)
++  }
++}

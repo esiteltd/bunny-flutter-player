@@ -16,6 +16,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -27,8 +28,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.ui.PlayerView
 import java.lang.ref.WeakReference
 import net.bunny.bunnystreamplayer.ui.BunnyStreamPlayer
+import net.bunny.bunnystreamplayer.ui.widget.BunnyPlayerView
 
 /**
  * Immersive full-screen Activity hosting the Bunny Stream SDK's native player view
@@ -39,6 +42,16 @@ class BunnyPlayerActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "BunnyPlayerActivity"
+
+        /**
+         * Engine owner token for the full-screen player (see [EngineOwnership]). Claimed by the
+         * plugin right before the Activity starts; a newer player replacing it closes the Activity.
+         */
+        internal val EngineOwner = object : EngineOwnership.Owner {
+            override fun onReplaced(temporary: Boolean) {
+                BunnyPlayerBridge.currentActivity?.get()?.onReplaced()
+            }
+        }
 
         const val EXTRA_LIBRARY_ID = "bunny.libraryId"
         const val EXTRA_VIDEO_ID = "bunny.videoId"
@@ -88,6 +101,11 @@ class BunnyPlayerActivity : AppCompatActivity() {
 
     private lateinit var player: BunnyStreamPlayer
     private lateinit var overlay: LinearLayout
+    private lateinit var gestures: PlayerGestureOverlay
+    private var bunnyPlayerView: BunnyPlayerView? = null
+
+    /** Another player took the shared engine; the engine no longer reflects this session. */
+    private var replaced = false
     private var videoId: String = ""
 
     private val handler = Handler(Looper.getMainLooper())
@@ -122,6 +140,7 @@ class BunnyPlayerActivity : AppCompatActivity() {
         }
         videoId = id
         BunnyPlayerBridge.currentActivity = WeakReference(this)
+        EngineOwnership.claim(EngineOwner)
         BunnyPlayerBridge.lastResult = null
 
         val accessKey = intent.getStringExtra(EXTRA_ACCESS_KEY)
@@ -140,9 +159,9 @@ class BunnyPlayerActivity : AppCompatActivity() {
         })
 
         player.bunny = BunnyPlayerBridge.streamApi(this, libraryId, accessKey)
-        player.onPlayingChanged = { playing -> onPlayingChanged(playing) }
+        player.onPlayingChanged = { playing -> if (!replaced) onPlayingChanged(playing) }
         player.onPlaybackError = { message ->
-            BunnyPlayerBridge.emit("error", videoId, lastPositionMs, lastDurationMs, message)
+            if (!replaced) BunnyPlayerBridge.emit("error", videoId, lastPositionMs, lastDurationMs, message)
         }
         player.playVideo(
             videoId = videoId,
@@ -169,8 +188,24 @@ class BunnyPlayerActivity : AppCompatActivity() {
         }
 
         player = BunnyStreamPlayer(this)
+        bunnyPlayerView = player.findChild<BunnyPlayerView>()
+
+        // Same gesture overlay as the inline view: double-tap seek, and brightness / volume
+        // swipes. No swipe-to-leave-fullscreen here (the close button and back do that).
+        gestures = PlayerGestureOverlay(this).apply {
+            fullscreen = true
+            fullscreenSwipe = false
+            levelGestures = true
+            host = object : PlayerGestureOverlay.Host {
+                override fun onSeekStep(stepMs: Long, totalMs: Long) = seekBy(stepMs)
+                override fun onFullscreenSwipe(enter: Boolean) = Unit
+                override fun playerView(): PlayerView? = bunnyPlayerView
+                override fun window(): Window? = this@BunnyPlayerActivity.window
+            }
+            setContent(player)
+        }
         root.addView(
-            player,
+            gestures,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -288,6 +323,31 @@ class BunnyPlayerActivity : AppCompatActivity() {
 
     // region Playback state
 
+    private fun seekBy(deltaMs: Long) {
+        if (replaced) return
+        val duration = safe { player.getDuration() } ?: 0L
+        val position = safe { player.getCurrentPosition() } ?: 0L
+        safe { player.seekTo(GestureMath.seekTarget(position, deltaMs, duration)) }
+        readPlayerState()
+    }
+
+    /**
+     * A newer player (an inline view) took the shared engine. Let go of it right away: removing
+     * the SDK view stops the engine now, before the new player starts, rather than in onDestroy
+     * after it has. Then report and close.
+     */
+    internal fun onReplaced() {
+        if (replaced) return
+        captureResult()
+        replaced = true
+        handler.removeCallbacks(pollRunnable)
+        if (::gestures.isInitialized) gestures.setContent(null)
+        BunnyPlayerBridge.emit(
+            "error", videoId, lastPositionMs, lastDurationMs, BunnyPlayerPlatformView.REPLACED_MESSAGE,
+        )
+        finish()
+    }
+
     private fun onPlayingChanged(playing: Boolean) {
         if (playing) applyPendingStartPosition()
         readPlayerState()
@@ -302,7 +362,7 @@ class BunnyPlayerActivity : AppCompatActivity() {
     }
 
     private fun poll() {
-        if (!::player.isInitialized) return
+        if (!::player.isInitialized || replaced) return
         val duration = safe { player.getDuration() } ?: 0L
         if (duration > 0L) applyPendingStartPosition()
         readPlayerState()
@@ -326,7 +386,7 @@ class BunnyPlayerActivity : AppCompatActivity() {
 
     /** Updates the last known position/duration from the engine (ignores torn-down values). */
     private fun readPlayerState() {
-        if (!::player.isInitialized) return
+        if (!::player.isInitialized || replaced) return
         val duration = safe { player.getDuration() } ?: 0L
         if (duration > 0L) {
             lastDurationMs = duration
@@ -362,7 +422,7 @@ class BunnyPlayerActivity : AppCompatActivity() {
     // region Lifecycle / result
 
     private fun captureResult() {
-        if (!::player.isInitialized) return
+        if (!::player.isInitialized || replaced) return
         readPlayerState()
         checkCompleted()
         val result = mapOf(
@@ -405,6 +465,7 @@ class BunnyPlayerActivity : AppCompatActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         if (isInPictureInPictureMode) {
+            if (::gestures.isInitialized) gestures.release()
             handler.removeCallbacks(hideOverlayRunnable)
             if (::overlay.isInitialized) overlay.visibility = View.GONE
         } else {
@@ -419,7 +480,17 @@ class BunnyPlayerActivity : AppCompatActivity() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         val wasCurrent = BunnyPlayerBridge.currentActivity?.get() === this
-        if (wasCurrent) BunnyPlayerBridge.currentActivity = null
+        if (::gestures.isInitialized) {
+            gestures.release()
+            // Detach the SDK view now: its detach stops the shared engine, and that must happen
+            // before an inline view waiting for the engine (released below) reloads, not when the
+            // window is torn down after onDestroy.
+            gestures.setContent(null)
+        }
+        if (wasCurrent) {
+            BunnyPlayerBridge.currentActivity = null
+            EngineOwnership.release(EngineOwner)
+        }
         super.onDestroy()
         if (wasCurrent) {
             BunnyPlayerBridge.emit("closed", videoId, lastPositionMs, lastDurationMs)

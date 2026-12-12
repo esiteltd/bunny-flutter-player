@@ -11,6 +11,8 @@ struct VideoPlayerControls: View {
   @ObservedObject private var viewModel: VideoPlayerControlsViewModel
   @ObservedObject private var pipManager: PictureInPictureManager
   @State private var airPlayView = AirPlayView()
+  // bunny_stream_player patch: host-owned fullscreen (Patches/HostFullscreenToggle.swift).
+  @Environment(\.bunnyFullscreenToggle) private var hostFullscreenToggle
   private let isFullScreenPresentation: Bool
 
   init(viewModel: VideoPlayerControlsViewModel,
@@ -176,8 +178,10 @@ extension VideoPlayerControls {
   }
   
   func fullScreenButton() -> some View {
-    Button(action: viewModel.toggleFullScreenMode) {
-      (viewModel.isFullScreen ? theme.images.fullscreenExpanded : theme.images.fullscreenCollapsed)
+    // bunny_stream_player patch: defer to the host's toggle when one is set.
+    let isFullScreen = hostFullscreenToggle?.isFullscreen ?? viewModel.isFullScreen
+    return Button(action: hostFullscreenToggle?.onToggle ?? viewModel.toggleFullScreenMode) {
+      (isFullScreen ? theme.images.fullscreenExpanded : theme.images.fullscreenCollapsed)
         .aspectRatio(contentMode: .fit)
         .frame(width: 30, height: 30)
         .foregroundColor(.white)

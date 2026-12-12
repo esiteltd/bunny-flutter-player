@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Double-tap seek label, e.g. "10 seconds". -->
+    <plurals name="bunny_stream_player_seek_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <string name="bunny_stream_player_brightness">Brightness</string>
+    <string name="bunny_stream_player_volume">Volume</string>
+</resources>

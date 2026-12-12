@@ -23,13 +23,17 @@ final class BunnyPlayerViewController: UIViewController {
   private var pendingStartSeconds: TimeInterval?
   private var lastProgressEmit = Date.distantPast
   private var isClosing = false
+  private var holdsAudioSession = false
+  private let gestureOverlay: BunnyGestureOverlay
 
-  private var previousAudioCategory: AVAudioSession.Category?
-  private var previousAudioMode: AVAudioSession.Mode?
-  private var previousAudioOptions: AVAudioSession.CategoryOptions?
-
-  init(options: BunnyPlayOptions, onEvent: @escaping EventHandler, onFinish: @escaping FinishHandler) {
+  init(
+    options: BunnyPlayOptions,
+    gestures: BunnyGestureOverlay.Options = BunnyGestureOverlay.Options(),
+    onEvent: @escaping EventHandler,
+    onFinish: @escaping FinishHandler
+  ) {
     self.options = options
+    self.gestureOverlay = BunnyGestureOverlay(options: gestures)
     self.onEvent = onEvent
     self.onFinish = onFinish
     if let ms = options.startPositionMs, ms > 0 {
@@ -72,6 +76,30 @@ final class BunnyPlayerViewController: UIViewController {
     ])
     hosting.didMove(toParent: self)
     hostingController = hosting
+    setUpGestureOverlay()
+  }
+
+  /// Double-tap seek (same overlay as the inline view) and swipe down to close.
+  private func setUpGestureOverlay() {
+    let overlay = gestureOverlay
+    overlay.install(on: view)
+    overlay.bringRippleToFront()
+    overlay.playbackPosition = { [weak self] in
+      guard let self, self.pendingStartSeconds == nil else { return nil }
+      self.record(self.playerController.snapshot)
+      guard let duration = self.lastDurationMs, duration > 0 else { return nil }
+      return (self.lastPositionMs ?? 0, duration)
+    }
+    overlay.seek = { [weak self] ms in
+      self?.playerController.seek(to: TimeInterval(max(0, ms)) / 1000)
+      self?.lastPositionMs = max(0, ms)
+    }
+    overlay.onSeekGesture = { [weak self] totalMs, positionMs in
+      self?.onEvent(["event": "seekGesture", "deltaMs": totalMs, "positionMs": positionMs,
+                     "durationMs": self?.lastDurationMs])
+    }
+    overlay.allowsSwipe = { $0 == .down }
+    overlay.onSwipe = { [weak self] _ in self?.close() }
   }
 
   override func viewDidDisappear(_ animated: Bool) {
@@ -122,6 +150,7 @@ final class BunnyPlayerViewController: UIViewController {
     )
     playerController.pause()
     playerController.dispose()
+    gestureOverlay.uninstall()
     restoreAudioSession()
     onFinish(outcome)
   }
@@ -207,7 +236,7 @@ final class BunnyPlayerViewController: UIViewController {
     ])
   }
 
-  private static func describe(_ error: Error) -> String {
+  static func describe(_ error: Error) -> String {
     let nsError = error as NSError
     if nsError.domain.contains("BunnyStreamPlayer") || nsError.domain.contains("VideoPlayerError") {
       return String(describing: error)
@@ -218,25 +247,17 @@ final class BunnyPlayerViewController: UIViewController {
   // MARK: - Audio session
 
   private func configureAudioSession() {
-    let session = AVAudioSession.sharedInstance()
-    previousAudioCategory = session.category
-    previousAudioMode = session.mode
-    previousAudioOptions = session.categoryOptions
     // The SDK also sets this when its player view appears; doing it up front
     // means audio works even with the mute switch on from the first frame.
-    try? session.setCategory(.playback, mode: .moviePlayback, options: [])
-    try? session.setActive(true)
+    guard !holdsAudioSession else { return }
+    holdsAudioSession = true
+    BunnyAudioSession.acquire()
   }
 
   private func restoreAudioSession() {
-    guard let category = previousAudioCategory else { return }
-    let session = AVAudioSession.sharedInstance()
-    try? session.setCategory(
-      category,
-      mode: previousAudioMode ?? .default,
-      options: previousAudioOptions ?? []
-    )
-    previousAudioCategory = nil
+    guard holdsAudioSession else { return }
+    holdsAudioSession = false
+    BunnyAudioSession.release()
   }
 }
 

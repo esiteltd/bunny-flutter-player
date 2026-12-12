@@ -42,6 +42,17 @@ rm -rf "$DEST/BunnyStreamAPI/GeneratedSources"
 cp "$WORK/sdk/LICENSE" "$DEST/BunnyStreamPlayer/LICENSE"
 cp "$WORK/sdk/LICENSE" "$DEST/BunnyStreamAPI/LICENSE"
 
+echo "==> Applying local patches (tool/patches/bunny-stream-ios, see ios/VENDORED.md)"
+for patch_file in "$ROOT"/tool/patches/bunny-stream-ios/*.patch; do
+  [[ -e "$patch_file" ]] || continue
+  echo "    $(basename "$patch_file")"
+  # Paths in the patches are relative to ios/bunny_stream_player/Sources.
+  if ! patch -p1 --forward --silent -d "$DEST" < "$patch_file"; then
+    echo "!! $(basename "$patch_file") no longer applies to $TAG: port it by hand." >&2
+    exit 1
+  fi
+done
+
 echo "==> Generating OpenAPI client"
 mkdir -p "$DEST/BunnyStreamAPI/Generated"
 (cd "$DEST/BunnyStreamAPI" && "$GEN_BIN" generate \
