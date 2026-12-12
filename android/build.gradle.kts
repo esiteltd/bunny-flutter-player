@@ -86,6 +86,10 @@ dependencies {
     // the host app does not need an AppCompat theme. Same version the SDK pulls in.
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.core:core-ktx:1.18.0")
+    // The gesture overlay talks to the SDK's player view, a media3 PlayerView (show / hide the
+    // controller, find its bottom bar). `player` only has media3-ui at runtime. Same version as
+    // the SDK's own dependency.
+    implementation("androidx.media3:media3-ui:1.10.1")
     testImplementation("org.jetbrains.kotlin:kotlin-test")
     testImplementation("org.mockito:mockito-core:5.0.0")
 }

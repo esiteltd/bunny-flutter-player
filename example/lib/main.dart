@@ -4,6 +4,8 @@ import 'package:bunny_stream_player/bunny_stream_player.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'inline_demo.dart';
+
 void main() => runApp(const MyApp());
 
 class MyApp extends StatelessWidget {
@@ -22,7 +24,41 @@ class MyApp extends StatelessWidget {
         brightness: Brightness.dark,
         useMaterial3: true,
       ),
-      home: const PlayerDemoPage(),
+      home: const HomePage(),
+    );
+  }
+}
+
+/// Two demos: the full-screen native screen ([BunnyStreamPlayer.play]) and the
+/// YouTube-style inline player ([BunnyPlayerLayout]).
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: IndexedStack(
+        index: _tab,
+        children: const [PlayerDemoPage(), InlineSetupPage()],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.fullscreen), label: 'Full screen'),
+          NavigationDestination(
+            icon: Icon(Icons.smart_display_outlined),
+            label: 'YouTube-style',
+          ),
+        ],
+      ),
     );
   }
 }

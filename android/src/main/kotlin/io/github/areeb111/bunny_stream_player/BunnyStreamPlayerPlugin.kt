@@ -17,7 +17,8 @@ import net.bunny.api.BunnyCdn
 
 /**
  * Flutter plugin that presents Bunny Stream videos in [BunnyPlayerActivity], a native
- * full-screen Activity hosting the Bunny Stream Android SDK player.
+ * full-screen Activity hosting the Bunny Stream Android SDK player, and registers the inline
+ * player platform view ([BunnyPlayerViewFactory], `bunny_stream_player/player_view`).
  *
  * Works with both `FlutterActivity` and `FlutterFragmentActivity` hosts (plain
  * `startActivityForResult` + [PluginRegistry.ActivityResultListener]).
@@ -52,6 +53,10 @@ class BunnyStreamPlayerPlugin :
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         applicationContext = binding.applicationContext
+        binding.platformViewRegistry.registerViewFactory(
+            BunnyPlayerViewFactory.VIEW_TYPE,
+            BunnyPlayerViewFactory(binding.binaryMessenger) { activity },
+        )
         channel = MethodChannel(binding.binaryMessenger, CHANNEL).also {
             it.setMethodCallHandler(this)
         }
@@ -119,14 +124,9 @@ class BunnyStreamPlayerPlugin :
     }
 
     private fun play(call: MethodCall, result: Result) {
-        val libraryId = (call.argument<Any>("libraryId") as? Number)?.toLong()
-        val videoId = call.argument<String>("videoId")?.trim()
-        if (libraryId == null || libraryId <= 0L || videoId.isNullOrEmpty()) {
-            result.error(
-                "INVALID_ARGUMENTS",
-                "libraryId (positive integer) and videoId (non-empty string) are required",
-                null,
-            )
+        val config = VideoConfig.fromMap(call.arguments as? Map<*, *>)
+        if (config == null) {
+            result.error("INVALID_ARGUMENTS", VideoConfig.INVALID_MESSAGE, null)
             return
         }
 
@@ -142,26 +142,20 @@ class BunnyStreamPlayerPlugin :
             return
         }
 
-        val accessKey = call.argument<String>("accessKey")?.trim()?.takeIf { it.isNotEmpty() }
-        val token = call.argument<String>("token")?.takeIf { it.isNotEmpty() }
-        val expires = (call.argument<Any>("expires") as? Number)?.toLong()
-        val startPositionMs = (call.argument<Any>("startPositionMs") as? Number)?.toLong()
-        val title = call.argument<String>("title")
-
         // The Android SDK hard-codes the Referer it sends (BunnyCdn.REFERER) on manifest,
         // segment, license and API requests and exposes no hook for custom headers.
-        call.argument<String>("referer")?.let {
+        config.referer?.let {
             if (it != BunnyCdn.REFERER) {
                 Log.w(TAG, "referer is not configurable on Android; the SDK sends ${BunnyCdn.REFERER}")
             }
         }
-        if (!call.argument<Map<String, String>>("headers").isNullOrEmpty()) {
+        if (config.hasHeaders) {
             Log.w(TAG, "custom headers are not supported by the Bunny Stream Android SDK; ignored")
         }
 
         // Create (or reuse) the SDK instance now so configuration errors surface synchronously.
         try {
-            BunnyPlayerBridge.streamApi(host, libraryId, accessKey)
+            BunnyPlayerBridge.streamApi(host, config.libraryId, config.accessKey)
         } catch (e: IllegalArgumentException) {
             result.error("INVALID_ARGUMENTS", e.message, null)
             return
@@ -169,21 +163,26 @@ class BunnyStreamPlayerPlugin :
 
         val intent = BunnyPlayerActivity.intent(
             context = host,
-            libraryId = libraryId,
-            videoId = videoId,
-            accessKey = accessKey,
-            token = token,
-            expires = expires,
-            startPositionMs = startPositionMs,
-            title = title,
+            libraryId = config.libraryId,
+            videoId = config.videoId,
+            accessKey = config.accessKey,
+            token = config.token,
+            expires = config.expires,
+            startPositionMs = config.startPositionMs,
+            title = config.title,
         )
 
         pendingResult = result
         BunnyPlayerBridge.lastResult = null
+        // The SDK has one playback engine per process: an active inline player view lets go of
+        // it now (it reports `paused`), before this Activity starts, and reloads paused at its
+        // position once the Activity closes and releases the engine.
+        EngineOwnership.claim(BunnyPlayerActivity.EngineOwner, temporary = true)
         try {
             host.startActivityForResult(intent, REQUEST_CODE)
         } catch (e: Exception) {
             pendingResult = null
+            EngineOwnership.release(BunnyPlayerActivity.EngineOwner) // gives an inline view its engine back
             result.error("NO_UI", "Could not start the player: ${e.message}", null)
         }
     }
@@ -192,6 +191,8 @@ class BunnyStreamPlayerPlugin :
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode != REQUEST_CODE) return false
+        // Normally done in the Activity's onDestroy; covers an Activity that never got that far.
+        EngineOwnership.release(BunnyPlayerActivity.EngineOwner)
         val result = pendingResult ?: return true
         pendingResult = null
         val map = BunnyPlayerActivity.resultToMap(data)
