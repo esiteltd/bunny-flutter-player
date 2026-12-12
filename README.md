@@ -319,6 +319,12 @@ shows its own error UI. `play()` still completes normally when the user closes t
 See [`example/`](example/) for a complete demo app. It has fields for library, video, token and
 referer, a resume toggle and a live event log.
 
+> **Building the example on iOS from a clone:** with Flutter 3.47 / Xcode 27, Swift Package
+> Manager can't resolve the example's plugin if the checkout folder isn't named after the
+> package. Clone into a folder named `bunny_stream_player`:
+> `git clone https://github.com/esiteltd/bunny-flutter-player bunny_stream_player`.
+> Apps that depend on the plugin from pub, git or a path are not affected.
+
 ## Credits
 
 Built on the official Bunny Stream SDKs:
